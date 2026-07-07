@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Evaluación de Tablas</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body { 
+            background-color: rgb(180, 230, 255); 
+            font-family: Arial, sans-serif; 
+            display: flex; justify-content: center; align-items: center; 
+            min-height: 100vh; overflow-x: hidden;
+        }
+        #pantalla { 
+            width: 100%;
+            max-width: 800px; 
+            height: 100vh;
+            max-height: 650px; 
+            background-color: rgb(180, 230, 255); 
+            position: relative; 
+            overflow: hidden;
+        }
+        .vista { 
+            display: none; 
+            width: 100%; 
+            height: 100%; 
+            position: absolute; 
+            padding: 15px; 
+            text-align: center;
+            overflow-y: auto; /* Permite scroll vertical interno si falta espacio */
+        }
+        .activa { display: block; }
+        
+        h1 { color: rgb(0, 140, 255); font-size: clamp(28px, 6vw, 45px); margin-top: 15px; margin-bottom: 15px; }
+        h2 { font-size: clamp(16px, 4vw, 24px); color: #000; margin-bottom: 10px; }
+        
+        /* Botones estilo Pygame */
+        .btn { 
+            display: block; width: 85%; max-width: 300px; padding: 12px; margin: 15px auto; 
+            font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; border-radius: 15px; border: none; 
+            cursor: pointer; color: black; box-shadow: 0 4px #999;
+        }
+        .btn:active { transform: translateY(4px); box-shadow: none; }
+        .btn-verde { background-color: rgb(120, 220, 120); }
+        .btn-amarillo { background-color: rgb(255, 230, 120); }
+        .btn-naranja { background-color: rgb(255, 160, 60); }
+        .btn-rojo { background-color: rgb(255, 150, 150); }
+        
+        /* Submenú del 1 al 10 */
+        .grid-tablas { 
+            display: grid; grid-template-columns: repeat(5, 1fr); 
+            gap: 10px; max-width: 90%; margin: 20px auto; 
+        }
+        .btn-num { 
+            padding: 12px 5px; font-size: clamp(18px, 5vw, 30px); font-weight: bold; 
+            border-radius: 12px; border: none; cursor: pointer; box-shadow: 0 4px #999;
+        }
+        .btn-num:active { transform: translateY(4px); box-shadow: none; }
+        
+        /* Contenedores de imágenes adaptados a pantallas chicas */
+        .linea-mat { 
+            display: flex; justify-content: center; align-items: center; 
+            margin: 10px 0; gap: clamp(10px, 3.5vw, 30px); /* Ajuste flexible del espacio */
+            flex-wrap: nowrap; /* Evita que los números se bajen de renglón */
+        }
+        .bloque-num { display: flex; gap: 2px; } 
+        .img-mat { 
+            width: clamp(28px, 7vw, 52px); /* Se encoge proporcionalmente en celulares */
+            height: clamp(28px, 7vw, 52px); 
+            object-fit: contain; 
+        }
+        
+        /* Input examen */
+        #input-examen { 
+            font-size: 24px; padding: 8px; width: 80%; max-width: 220px; text-align: center; 
+            border-radius: 12px; border: 3px solid rgb(0, 140, 255); margin: 15px auto;
+            display: block;
+        }
+        .feedback { font-size: clamp(22px, 5vw, 32px); font-weight: bold; margin: 10px; }
+        
+        #repaso-viendo { 
+            overflow-y: auto; 
+            height: calc(100% - 140px); /* Deja espacio dinámico para el botón inferior */
+            padding-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="pantalla">
+        <!-- ===== MENÚ PRINCIPAL ===== -->
+        <div id="vista-menu" class="vista activa">
+            <h1>Menú Principal</h1>
+            <button class="btn btn-verde" onclick="cambiarEstado('repaso-seleccion')">Repasar Tablas</button>
+            <button class="btn btn-amarillo" onclick="cambiarEstado('examen')">Examen</button>
+            <button class="btn btn-naranja" onclick="cambiarEstado('minijuego')">¿Cuál falta?</button>
+        </div>
+
+        <!-- ===== REPASO: SELECCIÓN 1 AL 10 ===== -->
+        <div id="vista-repaso-seleccion" class="vista">
+            <h1>Elige una Tabla</h1>
+            <div class="grid-tablas" id="contenedor-botones-tablas"></div>
+            <button class="btn btn-rojo" onclick="cambiarEstado('menu')">Volver</button>
+        </div>
+
+        <!-- ===== REPASO: VIENDO LA TABLA ===== -->
+        <div id="vista-repaso-viendo" class="vista">
+            <h1 id="titulo-tabla">Tabla del X</h1>
+            <div id="repaso-viendo"></div>
+            <button class="btn btn-rojo" onclick="cambiarEstado('repaso-seleccion')" style="margin-top: 10px;">Atrás</button>
+        </div>
+
+        <!-- ===== EXAMEN ===== -->
+        <div id="vista-examen" class="vista">
+            <h1>Examen</h1>
+            <div class="linea-mat" id="pregunta-examen"></div>
+            <input type="number" id="input-examen" placeholder="Respuesta" onkeydown="if(event.key==='Enter') verificarExamen()">
+            <div id="feedback-examen"></div>
+            <button class="btn btn-rojo" onclick="cambiarEstado('menu')" style="max-width:140px; display:inline-block; margin: 10px;">Salir</button>
+            <button class="btn btn-verde" id="btn-sig-examen" onclick="siguienteExamen()" style="max-width:180px; display:none; margin: 10px;">Siguiente</button>
+        </div>
+
+        <!-- ===== MINIJUEGO: ¿CUÁL FALTA? ===== -->
+        <div id="vista-minijuego" class="vista">
+            <h1>¿Qué número falta?</h1>
+            <h2>Toca el número correcto abajo:</h2>
+            <div class="linea-mat" id="pregunta-minijuego" style="margin-top:20px;"></div>
+            <div id="feedback-minijuego" style="margin-top:10px;"></div>
+            
+            <div class="grid-tablas" id="teclado-minijuego" style="margin-top:15px; gap:8px; max-width:400px;"></div>
+            <button class="btn btn-rojo" onclick="cambiarEstado('menu')" id="btn-salir-mj">Salir</button>
+        </div>
+    </div>
+
+    <!-- ===== AUDIO COMPATIBLE CON LA WEB ===== -->
+    <audio id="snd-bombo" src="mi_bombo.mp3"></audio>
+    <audio id="snd-correcto" src="de3.mp3"></audio>
+    <audio id="snd-incorrecto" src="de1.mp3"></audio>
+
+    <script>
+        // Cargar sonidos
+        const bombo = document.getElementById('snd-bombo');
+        const correcto = document.getElementById('snd-correcto');
+        const incorrecto = document.getElementById('snd-incorrecto');
+
+        let tablaActual = 1;
+        let exN1, exN2, exRes;
+        let mjN1, mjN2, mjRes, mjOcultar;
+
+        // Función para generar HTML de un número usando imágenes separadas
+        function generarNumeroHTML(numero) {
+            let numStr = numero.toString();
+            let html = '<div class="bloque-num">';
+            for(let digito of numStr) {
+                html += `<img src="${digito}.png" class="img-mat" onerror="this.style.display='none'">`;
+            }
+            html += '</div>';
+            return html;
+        }
+
+        function generarSimboloHTML(simbolo) {
+            return `<img src="${simbolo}.png" class="img-mat">`;
+        }
+
+        // Cambiar de pantallas
+        function cambiarEstado(nuevoEstado) {
+            document.querySelectorAll('.vista').forEach(v => v.classList.remove('activa'));
+            document.getElementById(`vista-${nuevoEstado}`).classList.add('activa');
+            
+            if(nuevoEstado === 'examen') siguienteExamen();
+            if(nuevoEstado === 'minijuego') siguienteMinijuego();
+        }
+
+        // Inicializar botones del 1 al 10 en Repaso
+        const contenedorTablas = document.getElementById('contenedor-botones-tablas');
+        for(let i = 1; i <= 10; i++) {
+            const btn = document.createElement('button');
+            btn.className = `btn-num ${i % 2 === 0 ? 'btn-amarillo' : 'btn-verde'}`;
+            btn.innerText = i;
+            btn.onclick = () => {
+                bombo.currentTime = 0;
+                bombo.play().catch(e => {}); 
+                mostrarTabla(i);
+            };
+            contenedorTablas.appendChild(btn);
+        }
+
+        // Mostrar la tabla seleccionada (limpia y sin botones molestos por fila)
+        function mostrarTabla(num) {
+            tablaActual = num;
+            document.getElementById('titulo-tabla').innerText = `Tabla del ${num}`;
+            const contenedor = document.getElementById('repaso-viendo');
+            contenedor.innerHTML = '';
+            
+            for(let i = 1; i <= 10; i++) {
+                const fila = document.createElement('div');
+                fila.className = 'linea-mat';
+                fila.innerHTML = generarNumeroHTML(num) + 
+                                 generarSimboloHTML('x') + 
+                                 generarNumeroHTML(i) + 
+                                 generarSimboloHTML('=') + 
+                                 generarNumeroHTML(num * i);
+                contenedor.appendChild(fila);
+            }
+            cambiarEstado('repaso-viendo');
+        }
+
+        // ===== LÓGICA EXAMEN =====
+        function siguienteExamen() {
+            exN1 = Math.floor(Math.random() * 9) + 1;
+            exN2 = Math.floor(Math.random() * 9) + 1;
+            exRes = exN1 * exN2;
+            
+            document.getElementById('pregunta-examen').innerHTML = generarNumeroHTML(exN1) + generarSimboloHTML('x') + generarNumeroHTML(exN2) + generarSimboloHTML('=');
+            document.getElementById('input-examen').value = '';
+            document.getElementById('input-examen').disabled = false;
+            document.getElementById('feedback-examen').innerHTML = '';
+            document.getElementById('btn-sig-examen').style.display = 'none';
+            setTimeout(() => document.getElementById('input-examen').focus(), 100);
+        }
+
+        function verificarExamen() {
+            const input = document.getElementById('input-examen');
+            if(input.value === '' || input.disabled) return;
+            
+            input.disabled = true;
+            const userRes = parseInt(input.value);
+            const feedback = document.getElementById('feedback-examen');
+            
+            if(userRes === exRes) {
+                correcto.play().catch(e=>{});
+                feedback.innerHTML = `<div class="feedback" style="color:green;">¡CORRECTO!</div>` + generarNumeroHTML(exRes);
+            } else {
+                incorrecto.play().catch(e=>{});
+                feedback.innerHTML = `<div class="feedback" style="color:red;">Incorrecto. Era:</div>` + generarNumeroHTML(exRes);
+            }
+            document.getElementById('btn-sig-examen').style.display = 'inline-block';
+        }
+
+        // ===== LÓGICA MINIJUEGO =====
+        const tecladoMj = document.getElementById('teclado-minijuego');
+        for(let i = 1; i <= 9; i++) {
+            const btn = document.createElement('button');
+            btn.className = 'btn-num btn-amarillo';
+            btn.innerText = i;
+            btn.onclick = () => verificarMinijuego(i);
+            tecladoMj.appendChild(btn);
+        }
+
+        function siguienteMinijuego() {
+            mjN1 = Math.floor(Math.random() * 9) + 1;
+            mjN2 = Math.floor(Math.random() * 9) + 1;
+            mjRes = mjN1 * mjN2;
+            mjOcultar = Math.random() < 0.5 ? 1 : 2;
+            
+            dibujarMinijuego();
+            document.getElementById('feedback-minijuego').innerHTML = '';
+            document.getElementById('teclado-minijuego').style.display = 'grid';
+            document.getElementById('btn-salir-mj').innerText = "Salir";
+            document.getElementById('btn-salir-mj').className = "btn btn-rojo";
+            document.getElementById('btn-salir-mj').onclick = () => cambiarEstado('menu');
+        }
+
+        function dibujarMinijuego(mostrarRespuesta = false) {
+            let h1 = (mjOcultar === 1 && !mostrarRespuesta) ? generarSimboloHTML('?') : generarNumeroHTML(mjN1);
+            let h2 = (mjOcultar === 2 && !mostrarRespuesta) ? generarSimboloHTML('?') : generarNumeroHTML(mjN2);
+            
+            document.getElementById('pregunta-minijuego').innerHTML = h1 + generarSimboloHTML('x') + h2 + generarSimboloHTML('=') + generarNumeroHTML(mjRes);
+        }
+
+        function verificarMinijuego(intento) {
+            const objetivo = (mjOcultar === 1) ? mjN1 : mjN2;
+            const feedback = document.getElementById('feedback-minijuego');
+            
+            document.getElementById('teclado-minijuego').style.display = 'none';
+            dibujarMinijuego(true);
+            
+            if(intento === objetivo) {
+                correcto.play().catch(e=>{});
+                feedback.innerHTML = `<div class="feedback" style="color:green; font-size:32px;">¡EXCELENTE!</div>`;
+            } else {
+                incorrecto.play().catch(e=>{});
+                feedback.innerHTML = `<div class="feedback" style="color:red; font-size:32px;">¡OH NO, CASI!</div><p style="font-size:20px; margin-bottom:10px;">Era el número:</p>` + generarNumeroHTML(objetivo);
+            }
+            
+            const btnSalir = document.getElementById('btn-salir-mj');
+            btnSalir.innerText = "Siguiente Pregunta";
+            btnSalir.className = "btn btn-verde";
+            btnSalir.onclick = () => siguienteMinijuego();
+        }
+    </script>
+</body>
+</html>
